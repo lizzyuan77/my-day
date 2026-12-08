@@ -318,6 +318,13 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
   <section data-place="post-office" id="lettersCard">
     <h2>Letters and visits</h2>
     <p class="hint">What friends and visitors left for you in the village.</p>
+    <form id="ownerLogin" hidden>
+      <p>Sign in once on this browser to read village deliveries.</p>
+      <label>Email <input type="email" autocomplete="username" required></label>
+      <label>Password <input type="password" autocomplete="current-password" required></label>
+      <button class="btn" type="submit">Open mailbox</button>
+    </form>
+    <p id="deliveryStatus" role="status"></p>
     <div id="lettersBox"></div>
     <div class="row" style="margin-top:.6rem"><button class="btn ghost" id="lettersRefresh" type="button">Check the mailbox</button></div>
   </section>
@@ -490,7 +497,7 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
   </section>
 </div>
 </main>
-<footer id="footNote">Everything you type here is saved only in this browser on this device. Nothing is uploaded.</footer>
+<footer id="footNote">Your planner and journal stay in this browser. Village visits, letters, watering and gifts are delivered to Liz.</footer>
 
 <div id="titleScreen">
   <div class="title-card">
@@ -1716,6 +1723,66 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
     $("settingsBtn").hidden = mode !== "liz"; $("navStars").hidden = !unlocked; renderPersonal();
   }
 
+  const villageUrl = "https://ujyuxdsueusdfcjrwczk.supabase.co";
+  const villageKey = "sb_publishable_2d5-tsxt3-DLkF8h-bSoAQ_XDonI-4b";
+  const ownerId = "6fef27e9-41bd-4e4c-9628-5ca39dfb488f";
+  let ownerClient;
+  async function mailboxClient() {
+    if (!ownerClient) {
+      const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm");
+      ownerClient = createClient(villageUrl, villageKey);
+    }
+    return ownerClient;
+  }
+  async function deliver(kind, body) {
+    try {
+      const result = await fetch(villageUrl + "/rest/v1/village_notes", {
+        method: "POST",
+        headers: { apikey: villageKey, "Content-Type": "application/json", Prefer: "return=minimal" },
+        body: JSON.stringify({visitor: me.name, role: me.role, cast_as: me.as, kind, body: body || "", look: cleanLook(look)})
+      });
+      return result.ok;
+    } catch { return false; }
+  }
+  async function readDeliveries() {
+    const client = await mailboxClient();
+    const { data: { session } } = await client.auth.getSession();
+    if (mode !== "liz") return [];
+    const signedIn = session?.user?.id === ownerId;
+    $("ownerLogin").hidden = signedIn;
+    if (!signedIn) return [];
+    const { data: rows, error } = await client.from("village_notes").select("*").order("id", {ascending:false}).limit(500);
+    if (error) throw error;
+    const visitors = new Map();
+    for (const r of rows.reverse()) {
+      const key = JSON.stringify([r.visitor, r.role, r.cast_as]);
+      const v = visitors.get(key) || {name:r.visitor, as:r.cast_as, waters:[], notes:[], gifts:[]};
+      const at = Date.parse(r.created_at);
+      v.lastVisit = at;
+      v.look = r.look;
+      if (r.kind === "letter") v.notes.push({at, text:r.body});
+      if (r.kind === "gift") v.gifts.push({at, kind:r.body});
+      if (r.kind === "water") v.waters.push(new Intl.DateTimeFormat("en-CA", {timeZone:"America/New_York",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(at)));
+      visitors.set(key, v);
+    }
+    return Array.from(visitors.values());
+  }
+  $("ownerLogin").addEventListener("submit", async function(event) {
+    event.preventDefault();
+    if (mode !== "liz" || !unlocked) return;
+    const form = event.currentTarget;
+    const [email, password] = form.querySelectorAll("input");
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+      const client = await mailboxClient();
+      const {data, error} = await client.auth.signInWithPassword({email:email.value.trim(), password:password.value});
+      if (error || data.user?.id !== ownerId) throw Error();
+      form.reset();
+      if (mode === "liz") await loadVisits();
+    } catch { $("deliveryStatus").textContent = "Could not open the mailbox. Check your login and connection."; }
+    finally { button.disabled = false; }
+  });
   /* shared memory: letters and visits (only where the village is opened from Liz's shared Claude page) */
   async function loadMyDoc() {
     myDoc = { notes: [], waters: [], gifts: [] }; canDeliver = false;
@@ -1724,10 +1791,11 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
     ["notes", "waters", "gifts"].forEach(function (k) { if (!Array.isArray(myDoc[k])) myDoc[k] = []; });
   }
   var docQueue = Promise.resolve(true);
-  function saveMyDoc() {
+  function saveMyDoc(kind, body) {
     myDoc.name = me.name; myDoc.role = me.role; myDoc.as = me.as; myDoc.look = Object.assign({}, look); myDoc.lastVisit = Date.now();
     myDoc.notes = myDoc.notes.slice(-20); myDoc.waters = myDoc.waters.slice(-30); myDoc.gifts = myDoc.gifts.slice(-20);
     try { localStorage.setItem("myday.visit", JSON.stringify(myDoc)); } catch (e) {}
+    if (!PRIVATE && kind) return deliver(kind, body);
     if (!(dbh && uid && canDeliver)) return Promise.resolve(false);
     var copy = JSON.parse(JSON.stringify(myDoc));
     docQueue = docQueue.then(function () { return dbh.doc("letters/" + uid).set(copy); }).then(function () { return true; }, function () { return false; });
@@ -1746,6 +1814,14 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
   async function loadVisits() {
     VISITS = []; WALKINS = [];
     try { if (dbh) { var s = await withTimeout(dbh.collection("letters").get(), 8000); (s.docs || []).forEach(function (d) { var v = d.data(); if (v && typeof v === "object") VISITS.push(JSON.parse(JSON.stringify(v))); }); } } catch (e) {}
+    if (!PRIVATE && mode === "liz") {
+      $("deliveryStatus").textContent = "";
+      try {
+        const deliveries = await readDeliveries();
+        if (mode !== "liz") return;
+        VISITS = deliveries;
+      } catch { $("deliveryStatus").textContent = "Could not load deliveries. Use Refresh to try again."; }
+    }
     var spots = [[596, 548], [690, 552], [560, 600], [724, 600], [640, 612], [520, 548]], n = 0;
     FRIENDS.forEach(function (f) { f.note = ""; });
     VISITS.forEach(function (v) {
@@ -1765,7 +1841,7 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
       if (Array.isArray(v.waters) && v.waters.indexOf(TODAY) >= 0) items.push({ at: +v.lastVisit || 0, who: name, text: "watered your garden today.", kind: "💧" });
     });
     items.sort(function (a, b) { return b.at - a.at; });
-    if (!items.length) { box.appendChild(el("p", "feed-msg", canShare() ? "No letters yet. They appear here when a friend or visitor leaves one." : "Letters from friends arrive only on your shared Claude page, not on a saved copy of the file.")); }
+    if (!items.length && (PRIVATE || ($("ownerLogin").hidden && !$("deliveryStatus").textContent))) { box.appendChild(el("p", "feed-msg", canShare() ? "No letters yet. They appear here when a friend or visitor leaves one." : "Letters from friends arrive only on your shared Claude page, not on a saved copy of the file.")); }
     items.slice(0, 40).forEach(function (it) {
       var row = el("div", "feed-item"), txt = el("div", "txt"); row.appendChild(el("span", "when", it.kind));
       txt.appendChild(el("b", "", it.who + (it.kind === "✉" ? "" : " " + it.text))); if (it.kind === "✉") { var p = el("p", "", it.text); p.style.margin = ".1rem 0"; p.style.whiteSpace = "pre-wrap"; txt.appendChild(p); }
@@ -1778,7 +1854,7 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
     $("doorGifts").textContent = gifts.length ? "🎁 On your doorstep: " + gifts.map(function (g) { return g.who + " " + g.text.replace(" on your doorstep.", ""); }).join("; ") + "." : "";
   }
   var newLetters = 0;
-  function canShare() { return !!(PRIVATE && dbh); }
+  function canShare() { return !PRIVATE || !!dbh; }
   function nearWalkin() { var best = null; if (scene !== "village") return null; (WALKINS || []).forEach(function (w) { var dx = hero.x - w.x, dy = hero.y - w.y; if (dx * dx + dy * dy < 58 * 58) best = w; }); return best; }
   function walkinsSVG() {
     var s = "";
@@ -1788,6 +1864,7 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
 
   /* the gate */
   function showTitle() {
+    $("ownerLogin").reset(); $("ownerLogin").hidden = true; VISITS = []; $("lettersBox").textContent = ""; $("gardenHelp").textContent = ""; $("doorGifts").textContent = "";
     mode = null; unlocked = false; me = null; FRIENDS = []; FRIEND_LIFE = {}; WALKINS = []; keys = {}; target = null;
     $("titleScreen").hidden = false; $("tFriendPane").hidden = true; $("tGuestPane").hidden = true; $("titleMsg").textContent = "";
     var v = data.settings.visitor, back = $("tBack"); back.hidden = !(v && v.name); if (v && v.name) back.textContent = "↩ Continue as " + cleanName(v.name);
@@ -1809,6 +1886,7 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
     await loadVisits(); saveOwner();
     if (PRIVATE && !connectorsStarted) { connectorsStarted = true; loadMail(false); loadCalendar(false); }
     intoVillage("Welcome home, " + (cleanName(data.settings.name) || "Liz") + "!" + (newLetters ? " " + newLetters + " new " + (newLetters === 1 ? "thing is" : "things are") + " waiting at the Post Office." : ""));
+    if (!PRIVATE && !$("ownerLogin").hidden) { location.hash = "#post-office"; $("ownerLogin").querySelector("input").focus(); }
   }
   async function startVisitor(role, castId, name) {
     name = cleanName(name); if (!name) { $("titleMsg").textContent = "Please type a name first."; return; }
@@ -1818,7 +1896,7 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
     mode = role; unlocked = false; me = { role: role, as: castId || "", name: name };
     Object.assign(look, LOOK_DEFAULT, c ? cleanLook(c.look) : {}, same && prev.look ? cleanLook(prev.look) : {});
     data.settings.visitor = { role: role, as: me.as, name: name, look: Object.assign({}, look) }; plainSave();
-    await loadMyDoc(); await loadOwner(); saveMyDoc();
+    await loadMyDoc(); await loadOwner(); canDeliver = !PRIVATE || canDeliver; saveMyDoc("visit");
     scene = "village"; hero.x = 640; hero.y = 566; hero.face = "down"; pet.x = 610; pet.y = 572;
     intoVillage("Welcome to " + OWNER + "'s village, " + name + "!");
     renderMyLetters();
@@ -1854,17 +1932,17 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
   $("letterForm").addEventListener("submit", async function (ev) {
     ev.preventDefault(); var text = $("letterText").value.replace(/[\u0000-\u0008\u000b-\u001f]/g, "").trim().slice(0, 400); if (!text || !myDoc) return;
     myDoc.notes.push({ text: text, at: Date.now() }); $("letterMsg").textContent = "Posting…";
-    var ok = await saveMyDoc(); $("letterText").value = ""; renderMyLetters();
+    var ok = await saveMyDoc("letter", text); $("letterText").value = ""; renderMyLetters();
     $("letterMsg").textContent = ok ? "Posted! " + OWNER + " will find it in the mailbox." : "Saved on this device only. This copy of the village can't deliver letters to " + OWNER + ".";
   });
   $("waterBtn").addEventListener("click", async function () {
     if (!myDoc) return; if (myDoc.waters.indexOf(TODAY) >= 0) { $("waterMsg").textContent = "You already watered the garden today. Thank you!"; return; }
-    myDoc.waters.push(TODAY); var ok = await saveMyDoc(); $("waterMsg").textContent = ok ? "💧 The garden looks happier. " + OWNER + " will see that you watered it." : "💧 Watered, but only on this device. This copy can't tell " + OWNER + ".";
+    myDoc.waters.push(TODAY); var ok = await saveMyDoc("water"); $("waterMsg").textContent = ok ? "💧 The garden looks happier. " + OWNER + " will see that you watered it." : "💧 Watered, but only on this device. This copy can't tell " + OWNER + ".";
   });
   $("giftBtn").addEventListener("click", async function () {
     if (!myDoc) return; if (giftsLeft() < 1) { $("giftMsg").textContent = "You have nothing to leave yet. Find one of the three sparkling things on the map first."; return; }
     today.gifts = (today.gifts || 0) + 1; myDoc.gifts.push({ kind: FORAGE_NAME[SEASON[0]], at: Date.now() }); plainSave();
-    var ok = await saveMyDoc(); $("giftMsg").textContent = ok ? "🎁 You left a " + FORAGE_NAME[SEASON[0]] + " on the doorstep for " + OWNER + "." : "🎁 Left, but only on this device. This copy can't tell " + OWNER + ".";
+    var ok = await saveMyDoc("gift", FORAGE_NAME[SEASON[0]]); $("giftMsg").textContent = ok ? "🎁 You left a " + FORAGE_NAME[SEASON[0]] + " on the doorstep for " + OWNER + "." : "🎁 Left, but only on this device. This copy can't tell " + OWNER + ".";
   });
   $("lettersRefresh").addEventListener("click", function () { loadVisits().then(function () { drawMap(); drawHero(); }); });
   /* the village keeps real time (New York, where Liz is) */
