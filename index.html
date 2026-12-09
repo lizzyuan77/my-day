@@ -259,6 +259,10 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
 @keyframes kiss-right { from { transform:translateX(5px); } to { transform:translateX(0); } }
 @keyframes moment-heart { from { opacity:.55; } to { opacity:1; } }
 @media(prefers-reduced-motion:reduce) { #momentScene * { animation:none !important; } }
+.business-case { margin:.65rem 0 1rem; border-left:4px solid var(--a2); }
+.business-case h3 { margin:.4rem 0; }
+.case-kicker { font-weight:700; text-transform:uppercase; font-size:.78rem; letter-spacing:.05em; }
+.business-case a { display:inline-block; margin-top:.25rem; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
@@ -437,6 +441,13 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
     <p class="hint">Two shelves: economic consulting terms and statistics for data science. One new term on each shelf every day.</p>
     <div class="row" id="trackTabs" role="group" aria-label="Which shelf" style="margin-bottom:.7rem"></div>
     <div class="concept"><strong id="conceptTitle"></strong><p id="conceptBody"></p></div>
+    <div class="concept business-case" aria-live="polite">
+      <div class="row"><span class="case-kicker">Business in practice</span><span id="caseKind" class="sync"></span></div>
+      <h3 id="caseTitle"></h3>
+      <p id="caseStory"></p>
+      <p><strong>What an analyst would do</strong></p><p id="caseApplication"></p>
+      <a id="caseSource" target="_blank" rel="noopener noreferrer"></a>
+    </div>
     <div class="concept-nav">
       <button class="btn ghost" id="conceptPrev">◀ Previous</button>
       <button class="btn ghost" id="conceptNext">Next ▶</button>
@@ -1000,6 +1011,392 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
       ["A/B testing", "A randomized experiment comparing two versions. Randomization makes the groups alike on average, so the difference in outcomes estimates the causal effect. Decide the sample size before you start."]
     ] }
   };
+  var BUSINESS_CASES = {
+  "But-for world": {
+    "title": "Morpho’s patented detector",
+    "kind": "Published case",
+    "story": "Analysis Group estimated which sales Morpho would have captured without the patent infringement. That counterfactual is the basis for the lost-profit component.",
+    "application": "Ask which customers would have bought from Morpho if the rival product had been unavailable.",
+    "source": "Analysis Group · Morpho Detection v. Smiths Detection",
+    "url": "https://www.analysisgroup.com/Insights/cases/morpho-detection-inc--v--smiths-detection-inc-/"
+  },
+  "Lost profits": {
+    "title": "Glaucoma medical devices",
+    "kind": "Published case",
+    "story": "In Sight Sciences v. Ivantis, the jury awarded $5.5m in lost profits and $28.5m in royalties.",
+    "application": "Separate the sales the patent holder would have won from sales it would not have won.",
+    "source": "Analysis Group · Sight Sciences v. Ivantis",
+    "url": "https://www.analysisgroup.com/Insights/cases/sight-sciences-inc-v-ivantis-inc-et-al/"
+  },
+  "Overcharge": {
+    "title": "European truck cartel",
+    "kind": "Applied example",
+    "story": "The Commission fined truck manufacturers €2.93bn in 2016. A fleet buyer assessing damages could estimate its competitive purchase price using transaction data.",
+    "application": "If a truck cost €100,000 instead of an estimated €90,000, the illustrative overcharge is €10,000 per truck.",
+    "source": "European Commission · Trucks cartel decision (2016)",
+    "url": "https://competition-policy.ec.europa.eu/antitrust-and-cartels/cartels-cases-and-statistics_en"
+  },
+  "Before-and-after method": {
+    "title": "Fleet procurement after a cartel",
+    "kind": "Applied example",
+    "story": "Using the trucks cartel as context, compare adjusted truck prices during and after the conduct, accounting for model mix, input costs and demand.",
+    "application": "Build a panel of monthly transaction prices and test whether the post-cartel period is a credible benchmark.",
+    "source": "European Commission · Trucks cartel decision (2016)",
+    "url": "https://competition-policy.ec.europa.eu/antitrust-and-cartels/cartels-cases-and-statistics_en"
+  },
+  "Yardstick method": {
+    "title": "Office supplies across cities",
+    "kind": "Published case",
+    "story": "The FTC cited different prices in cities with different numbers of office-supply superstores.",
+    "application": "Use comparable locations as a benchmark, controlling for local wages, rents and demand.",
+    "source": "FTC · Staples/Office Depot proposed settlement (1997)",
+    "url": "https://www.ftc.gov/news-events/news/press-releases/1997/04/ftc-rejects-proposed-settlement-staplesoffice-depot-merger"
+  },
+  "Relevant market": {
+    "title": "Staples and Office Depot",
+    "kind": "Published case",
+    "story": "The proposed combination was challenged in 1997. Evidence about which stores constrained each other’s prices helped assess the competitive market.",
+    "application": "Compare local superstores with other retailers before calculating shares.",
+    "source": "FTC · Econometric Analysis in FTC v. Staples (1997)",
+    "url": "https://search.ftc.gov/news-events/news/speeches/econometric-analysis-ftc-v-staples"
+  },
+  "Hypothetical monopolist test (SSNIP)": {
+    "title": "Supermarket product categories",
+    "kind": "Applied example",
+    "story": "A retailer considering a supermarket acquisition can examine whether shoppers would move to convenience stores following a small price rise.",
+    "application": "Using the agencies’ framework, test whether the candidate market is broad enough for a hypothetical monopolist to profit.",
+    "source": "DOJ & FTC · 2023 Merger Guidelines",
+    "url": "https://www.justice.gov/atr/2023-merger-guidelines"
+  },
+  "HHI": {
+    "title": "Four competing firms",
+    "kind": "Published worked example",
+    "story": "DOJ illustrates shares of 30%, 30%, 20% and 20%, giving an HHI of 2,600. If the two 20% firms merge, the index becomes 3,400.",
+    "application": "Calculate the 800-point increase and assess it alongside the market’s characteristics.",
+    "source": "DOJ · Herfindahl-Hirschman Index",
+    "url": "https://www.justice.gov/atr/herfindahl-hirschman-index"
+  },
+  "Diversion ratio": {
+    "title": "Coca-Cola’s acquisition of AdeS",
+    "kind": "Applied example",
+    "story": "Compass Lexecon analyzed the transaction using demand estimation and merger simulation. A related input is the fraction of lost beverage sales switching to the other brand.",
+    "application": "Estimate switching from household purchase or survey data.",
+    "source": "Compass Lexecon · Acquisition of AdeS by Coca-Cola",
+    "url": "https://www.compasslexecon.com/cases/acquisition-of-ades-by-coca-cola"
+  },
+  "Upward pricing pressure": {
+    "title": "Two competing beverage brands",
+    "kind": "Applied example",
+    "story": "Suppose one brand loses 100 units after a price rise and 40 switch to the merging brand, which earns $2 per unit. The illustrative recaptured margin is $80.",
+    "application": "Use diversion and margins to screen whether common ownership changes pricing incentives.",
+    "source": "DOJ & FTC · 2023 Merger Guidelines",
+    "url": "https://www.justice.gov/atr/2023-merger-guidelines"
+  },
+  "Critical loss": {
+    "title": "Office superstore pricing",
+    "kind": "Applied example",
+    "story": "For an office retailer with a 30% contribution margin, an illustrative 5% price rise produces a simple critical-loss threshold of 5/(30+5), or 14.3%.",
+    "application": "Compare the threshold with expected lost volume; the calculation is a teaching example, not a case estimate.",
+    "source": "FTC · Econometric Analysis in FTC v. Staples (1997)",
+    "url": "https://search.ftc.gov/news-events/news/speeches/econometric-analysis-ftc-v-staples"
+  },
+  "Pass-through rate": {
+    "title": "Truck freight customers",
+    "kind": "Applied example",
+    "story": "If a carrier pays more for trucks because of a cartel, some costs may be passed on through higher freight rates.",
+    "application": "Track procurement costs and customer invoices to distinguish the burden on carriers and freight buyers.",
+    "source": "European Commission · Trucks cartel decision (2016)",
+    "url": "https://competition-policy.ec.europa.eu/antitrust-and-cartels/cartels-cases-and-statistics_en"
+  },
+  "Market power": {
+    "title": "Retail dynamic pricing",
+    "kind": "Published report",
+    "story": "McKinsey discusses retailer pricing systems built from granular product data and tested by pricing managers.",
+    "application": "Estimate demand sensitivity to identify products with pricing room without assuming that pricing power is unlimited.",
+    "source": "McKinsey · How retailers can drive profitable growth through dynamic pricing",
+    "url": "https://www.mckinsey.com/industries/retail/our-insights/how-retailers-can-drive-profitable-growth-through-dynamic-pricing?cid=other-eml-alt-mip-mck-oth-1703"
+  },
+  "Event study": {
+    "title": "Finisar stock-price reaction",
+    "kind": "Published case",
+    "story": "Cornerstone Research analyzed price movements around a CEO statement and reported no statistically detectable increase attributable to it.",
+    "application": "Estimate expected returns with market data, then examine abnormal returns in the event window.",
+    "source": "Cornerstone Research · Finisar securities litigation",
+    "url": "https://www.cornerstone.com/insights/cases/finisar-corporation-securities-litigation/"
+  },
+  "Market efficiency in securities cases": {
+    "title": "Ascendant IPO litigation",
+    "kind": "Published case",
+    "story": "Cornerstone Research supported Professor Paul Gompers in examining whether Ascendant shares traded in an informationally efficient market. The court denied class certification.",
+    "application": "Gather trading volume, analyst coverage and evidence of reactions to company news.",
+    "source": "Cornerstone Research · Richard Bell v. Ascendant Solutions",
+    "url": "https://www.cornerstone.com/insights/cases/richard-bell-v-ascendant-solutions/"
+  },
+  "Common impact": {
+    "title": "Cartel purchaser class",
+    "kind": "Applied example",
+    "story": "Analysis Group’s article discusses why a statistically significant average price effect may not establish injury across the class.",
+    "application": "Check purchaser-specific prices, discounts and exposure before extrapolating the regression result.",
+    "source": "Analysis Group · The Evolving Standards for Class Certification in Antitrust Cases",
+    "url": "https://www.analysisgroup.com/globalassets/content/insights/publishing/the_evolving_standards_class_certification.pdf"
+  },
+  "Difference-in-differences": {
+    "title": "Uber product experiments",
+    "kind": "Published application",
+    "story": "Uber describes using difference-in-differences to correct baseline differences between experiment groups.",
+    "application": "Compare changes in trips or bookings across groups before and after a product change.",
+    "source": "Uber Engineering · Under the Hood of Uber’s Experimentation Platform",
+    "url": "https://www.uber.com/be/en/blog/xp/"
+  },
+  "Prejudgment interest": {
+    "title": "Interest on a delayed damages payment",
+    "kind": "Applied example",
+    "story": "Brattle economists describe how interest selection can substantially change an arbitration award. Illustratively, $100m compounded for five years becomes about $110m at 2% versus $161m at 10%.",
+    "application": "Separate the principal, timing, compounding convention and chosen rate.",
+    "source": "The Brattle Group · Pre-award Interest Rates in International Arbitration",
+    "url": "https://www.brattle.com/insights-events/publications/brattle-economists-author-article-on-pre-award-interest-rates-in-international-arbitration/"
+  },
+  "Discount rate and WACC": {
+    "title": "Valuation in a commercial dispute",
+    "kind": "Applied example",
+    "story": "Brattle’s article discusses sensitivity to discount rates. A hypothetical $10m cash flow received in five years is worth $6.81m at 8% versus $5.67m at 12%.",
+    "application": "Build a discount-rate sensitivity table and justify risk assumptions.",
+    "source": "The Brattle Group · Discounting in Valuation Litigation",
+    "url": "https://www.brattle.com/wp-content/uploads/2026/06/Business-Law-Today-Discounting-in-Valuation-Litigation-Single-vs.-Multiple-Discount-Rates.pdf"
+  },
+  "Reasonable royalty": {
+    "title": "Patent licensing of trace detectors",
+    "kind": "Published case",
+    "story": "The jury awarded a $360,000 royalty component in addition to lost profits, drawing partly on the economics of avoiding infringement.",
+    "application": "Compare available alternatives and their design-around cost when evaluating bargaining positions.",
+    "source": "Analysis Group · Morpho Detection v. Smiths Detection",
+    "url": "https://www.analysisgroup.com/Insights/cases/morpho-detection-inc--v--smiths-detection-inc-/"
+  },
+  "Disgorgement": {
+    "title": "Video game trademark dispute",
+    "kind": "Published case",
+    "story": "Cornerstone Research evaluated a claim to game profits using relevant costs and a survey to allocate gains among features. The dispute was dismissed on summary judgment.",
+    "application": "Identify which portion of profit is attributable to the specific alleged infringement.",
+    "source": "Cornerstone Research · Computer Video Games",
+    "url": "https://www.cornerstone.com/insights/cases/computer-video-games/"
+  },
+  "Daubert standard": {
+    "title": "Xcelera securities litigation",
+    "kind": "Published case",
+    "story": "The court excluded the opposing expert’s testimony after identifying problems with the event-study methodology.",
+    "application": "Document data selection, specifications and robustness checks so the analysis can be independently reviewed.",
+    "source": "Cornerstone Research · Xcelera securities litigation",
+    "url": "https://www.cornerstone.com/insights/cases/xcelera-securities-litigation/"
+  },
+  "Predatory pricing": {
+    "title": "American Airlines and low-cost carriers",
+    "kind": "Published case",
+    "story": "The DOJ alleged predatory pricing around Dallas–Fort Worth routes in 1999. The allegations motivated a comparison of fares, capacity and costs.",
+    "application": "Test route-level incremental costs and whether later prices could recover earlier losses.",
+    "source": "DOJ · U.S. v. American Airlines (1999)",
+    "url": "https://www.justice.gov/atr/case/us-v-american-airlines-1999"
+  },
+  "Merger simulation": {
+    "title": "Coca-Cola / AdeS beverages",
+    "kind": "Published case",
+    "story": "Compass Lexecon applied econometric demand estimation and merger simulation to assess likely competitive effects.",
+    "application": "Estimate substitution and margins, simulate post-deal prices, and examine model sensitivity.",
+    "source": "Compass Lexecon · Acquisition of AdeS by Coca-Cola",
+    "url": "https://www.compasslexecon.com/cases/acquisition-of-ades-by-coca-cola"
+  },
+  "p-value": {
+    "title": "Securities price-impact test",
+    "kind": "Published case",
+    "story": "Cornerstone Research’s Finisar analysis found no statistically significant stock-price increase around the statement at issue.",
+    "application": "A p-value assesses evidence against no abnormal return; it cannot prove there was no impact.",
+    "source": "Cornerstone Research · Finisar securities litigation",
+    "url": "https://www.cornerstone.com/insights/cases/finisar-corporation-securities-litigation/"
+  },
+  "Confidence interval": {
+    "title": "Google advertising budget experiments",
+    "kind": "Published paper",
+    "story": "Google researchers rotated regional ad-test assignments across periods to obtain more precise estimates of ad effectiveness.",
+    "application": "Use a confidence interval for incremental conversions to communicate uncertainty to a marketing manager.",
+    "source": "Google Research · Periodic Measurement of Advertising Effectiveness Using Multiple-Test-Period Geo Experiments",
+    "url": "https://research.google/pubs/periodic-measurement-of-advertising-effectiveness-using-multiple-test-period-geo-experiments/"
+  },
+  "Type I and Type II errors": {
+    "title": "Uber staged feature rollouts",
+    "kind": "Published application",
+    "story": "Uber reported that repeated ordinary significance tests generated excessive false alarms, prompting a sequential testing approach.",
+    "application": "A false positive can halt a good release; a false negative can allow a broken feature to spread.",
+    "source": "Uber Engineering · Building an Intelligent Experimentation Platform",
+    "url": "https://www.uber.com/us/en/blog/experimentation-platform/"
+  },
+  "Statistical power": {
+    "title": "Uber experiment sample size",
+    "kind": "Published application",
+    "story": "Uber discusses leveraging baseline information to reduce variance and increase power.",
+    "application": "For a small city launch, calculate the users needed to detect an economically meaningful improvement in trips.",
+    "source": "Uber Engineering · Under the Hood of Uber’s Experimentation Platform",
+    "url": "https://www.uber.com/be/en/blog/xp/"
+  },
+  "Standard error vs. standard deviation": {
+    "title": "Netflix streaming quality",
+    "kind": "Applied example",
+    "story": "Netflix analyzes the practical and statistical significance of streaming changes. A buffering metric can vary widely across sessions even when its estimated mean is precise.",
+    "application": "Distinguish variability in member experiences from uncertainty in the estimated treatment effect.",
+    "source": "Netflix TechBlog · Streaming Video Experimentation: Practical and Statistical Significance",
+    "url": "https://netflixtechblog.com/streaming-video-experimentation-at-netflix-visualizing-practical-and-statistical-significance-7117420f4e9a"
+  },
+  "Central limit theorem": {
+    "title": "Microsoft website experiments",
+    "kind": "Applied example",
+    "story": "Compare average usage of a new interface across many randomized users.",
+    "application": "The sampling distribution of the group means can become approximately normal, even if individual usage is skewed; check dependence and tails.",
+    "source": "Microsoft Research · Online Experimentation at Microsoft (2009)",
+    "url": "https://www.microsoft.com/en-us/research/publication/online-experimentation-at-microsoft/"
+  },
+  "Bias-variance tradeoff": {
+    "title": "Netflix recommendation quality",
+    "kind": "Applied example",
+    "story": "Netflix evaluates recommendations offline using page simulation.",
+    "application": "Compare a simple popularity model with a flexible personalized model on held-out members: underfitting and overfitting both hurt prediction.",
+    "source": "Netflix TechBlog · Page Simulation for Better Offline Metrics",
+    "url": "https://netflixtechblog.com/page-simulator-fa02069fb269"
+  },
+  "Overfitting": {
+    "title": "Netflix homepage recommendations",
+    "kind": "Applied example",
+    "story": "A model could memorize what existing users watched but fail to recommend useful titles to new users or in later weeks.",
+    "application": "Use a time-separated validation set and compare performance to training results.",
+    "source": "Netflix TechBlog · Page Simulation for Better Offline Metrics",
+    "url": "https://netflixtechblog.com/page-simulator-fa02069fb269"
+  },
+  "Cross-validation": {
+    "title": "Google ad click prediction",
+    "kind": "Applied example",
+    "story": "Google describes a deployed click-probability prediction system.",
+    "application": "For model selection, split historical ads into several time-aware folds; evaluate on later unseen traffic rather than randomly leaking future data.",
+    "source": "Google Research · Ad Click Prediction: a View from the Trenches (2013)",
+    "url": "https://research.google/pubs/ad-click-prediction-a-view-from-the-trenches/"
+  },
+  "Regularization: ridge and lasso": {
+    "title": "Sparse online advertising features",
+    "kind": "Published paper",
+    "story": "Google reports using an online learning method with sparsity for click prediction.",
+    "application": "Compare L1 and L2 penalties on one-hot ad features to control complexity while preserving out-of-sample accuracy.",
+    "source": "Google Research · Ad Click Prediction: a View from the Trenches (2013)",
+    "url": "https://research.google/pubs/ad-click-prediction-a-view-from-the-trenches/"
+  },
+  "Omitted variable bias": {
+    "title": "eBay paid search advertising",
+    "kind": "Published paper",
+    "story": "Randomized ad experiments found conventional observational methods overstated returns because clicking ads and buying are correlated.",
+    "application": "Existing purchase intent is a potential omitted variable; randomized ad exposure helps isolate causality.",
+    "source": "Blake, Nosko & Tadelis · Consumer Heterogeneity and Paid Search Effectiveness (2014)",
+    "url": "https://www.nber.org/papers/w20171"
+  },
+  "Multicollinearity": {
+    "title": "Retail promotion analytics",
+    "kind": "Applied example",
+    "story": "A promotion model may include price, discount percentage and coupon spending. These variables can move together.",
+    "application": "Inspect correlations or VIF, redesign the model and avoid overinterpreting individual coefficients.",
+    "source": "McKinsey · How retailers can drive profitable growth through dynamic pricing",
+    "url": "https://www.mckinsey.com/industries/retail/our-insights/how-retailers-can-drive-profitable-growth-through-dynamic-pricing?cid=other-eml-alt-mip-mck-oth-1703"
+  },
+  "Heteroskedasticity": {
+    "title": "Regional ad-spend experiments",
+    "kind": "Published paper",
+    "story": "Google researchers discuss heavy-tailed revenue and variation across geographical markets.",
+    "application": "In an illustrative regression, error variability may be larger in major markets; use appropriate robust inference.",
+    "source": "Google Research · Trimmed Match Design for Randomized Paired Geo Experiments",
+    "url": "https://research.google/pubs/trimmed-match-design-for-randomized-paired-geo-experiments/"
+  },
+  "Clustered standard errors": {
+    "title": "Google geographic experimentation",
+    "kind": "Published paper",
+    "story": "Google researchers formed geographic clusters to reduce interference from users moving between regions.",
+    "application": "Analyze at the randomization level and use cluster-aware inference when observations share common shocks.",
+    "source": "Google Research · Randomized Experimental Design via Geographic Clustering (2019)",
+    "url": "https://research.google/pubs/randomized-experimental-design-via-geographic-clustering/"
+  },
+  "Fixed effects": {
+    "title": "Google matched-market advertising",
+    "kind": "Applied example",
+    "story": "Google’s matched-market design addresses differences in baseline geographic markets.",
+    "application": "In a store-week panel, use store fixed effects to absorb stable location traits when evaluating a campaign.",
+    "source": "Google Research · Time-Based Regression Matched Markets (2018)",
+    "url": "https://research.google/pubs/a-time-based-regression-matched-markets-approach-for-designing-geo-experiments/"
+  },
+  "Instrumental variables": {
+    "title": "Measuring incremental ad return",
+    "kind": "Published paper",
+    "story": "Google researchers connect randomized paired-geo experiments with instrumental-variable reasoning when estimating incremental return on ad spend.",
+    "application": "Randomized assignment can provide exogenous variation in actual advertising expenditure, subject to the required assumptions.",
+    "source": "Google Research · Robust Causal Inference for Incremental Return on Ad Spend",
+    "url": "https://research.google/pubs/robust-causal-inference-for-incremental-return-on-ad-spend-with-randomized-paired-geo-experiments/"
+  },
+  "Logistic regression": {
+    "title": "Predicting ad clicks",
+    "kind": "Applied example",
+    "story": "Google’s click-through prediction work addresses the binary outcome click versus no click.",
+    "application": "Fit logistic regression for click probabilities using ad and context variables; check probability calibration.",
+    "source": "Google Research · Ad Click Prediction: a View from the Trenches (2013)",
+    "url": "https://research.google/pubs/ad-click-prediction-a-view-from-the-trenches/"
+  },
+  "Precision and recall": {
+    "title": "Recommendation relevance",
+    "kind": "Applied example",
+    "story": "A streaming platform flags ten titles as relevant and six actually match a user’s interests; if eight relevant titles exist, precision is 60% and recall 75%.",
+    "application": "Choose the recommendation cutoff by weighing irrelevant suggestions against missed titles.",
+    "source": "Google Research · Probably Approximately Precision and Recall Learning",
+    "url": "https://research.google/pubs/probably-approximately-precision-and-recall-learning/"
+  },
+  "ROC curve and AUC": {
+    "title": "Ad click ranking",
+    "kind": "Applied example",
+    "story": "A platform ranks candidate ads by predicted click likelihood.",
+    "application": "Evaluate ranking with ROC-AUC on unseen impressions while monitoring precision and calibration for rare clicks.",
+    "source": "Google Research · Ad Click Prediction: a View from the Trenches (2013)",
+    "url": "https://research.google/pubs/ad-click-prediction-a-view-from-the-trenches/"
+  },
+  "Bootstrap": {
+    "title": "Netflix streaming experiment distributions",
+    "kind": "Published application",
+    "story": "Netflix describes bootstrap confidence envelopes for changes in quantiles of streaming performance.",
+    "application": "Resample at the appropriate unit to quantify uncertainty about improvements in the slowest or most affected sessions.",
+    "source": "Netflix TechBlog · Streaming Video Experimentation: Practical and Statistical Significance",
+    "url": "https://netflixtechblog.com/streaming-video-experimentation-at-netflix-visualizing-practical-and-statistical-significance-7117420f4e9a"
+  },
+  "Multiple testing": {
+    "title": "Microsoft feature experiments",
+    "kind": "Applied example",
+    "story": "If a product team tests 20 independent metrics with no true effect at 5%, it expects one false positive on average.",
+    "application": "Pre-specify the primary metric and control false discoveries in secondary metrics.",
+    "source": "Microsoft Research · Online Experimentation at Microsoft (2009)",
+    "url": "https://www.microsoft.com/en-us/research/publication/online-experimentation-at-microsoft/"
+  },
+  "Bayes' theorem": {
+    "title": "Rare ad clicks",
+    "kind": "Applied example",
+    "story": "Suppose 1% of impressions lead to clicks and a classifier flags 80% of clicks but 10% of non-clicks. Only about 7.5% of flagged impressions actually click.",
+    "application": "Combine the base rate and error rates before deciding which impressions to target.",
+    "source": "Google Research · Ad Click Prediction: a View from the Trenches (2013)",
+    "url": "https://research.google/pubs/ad-click-prediction-a-view-from-the-trenches/"
+  },
+  "Maximum likelihood": {
+    "title": "Click-probability estimation",
+    "kind": "Applied example",
+    "story": "For impressions labeled 0 or 1, a logistic model predicts the chance of a click.",
+    "application": "Fit parameters by maximizing the likelihood (or minimizing log loss) and evaluate calibration on a holdout set.",
+    "source": "Google Research · Ad Click Prediction: a View from the Trenches (2013)",
+    "url": "https://research.google/pubs/ad-click-prediction-a-view-from-the-trenches/"
+  },
+  "A/B testing": {
+    "title": "eBay paid search experiment",
+    "kind": "Published paper",
+    "story": "eBay tested the causal effects of paid search and found little measurable short-term benefit from brand-keyword ads.",
+    "application": "Use randomized ad exposure to estimate incremental purchases and decide where to allocate marketing spend.",
+    "source": "Blake, Nosko & Tadelis · Consumer Heterogeneity and Paid Search Effectiveness (2014)",
+    "url": "https://www.nber.org/papers/w20171"
+  }
+};
   var doy = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 864e5);
   var track = data.settings.track === "stats" ? "stats" : "econ", ci = {};
   Object.keys(TRACKS).forEach(function (k) { ci[k] = doy % TRACKS[k].items.length; });
@@ -1011,6 +1408,13 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
       b.addEventListener("click", function () { track = k; data.settings.track = k; save(); renderConcept(); }); tabs.appendChild(b);
     });
     $("conceptTitle").textContent = c[0]; $("conceptBody").textContent = c[1];
+    var example = BUSINESS_CASES[c[0]];
+    $("caseKind").textContent = example.kind;
+    $("caseTitle").textContent = example.title;
+    $("caseStory").textContent = example.story;
+    $("caseApplication").textContent = example.application;
+    $("caseSource").textContent = "Read original source ↗ " + example.source;
+    $("caseSource").href = example.url;
     $("conceptGot").setAttribute("aria-pressed", got ? "true" : "false"); $("conceptGot").textContent = got ? "✓ Got it" : "Got it";
     var n = T.items.filter(function (x) { return data.learned.indexOf(x[0]) >= 0; }).length;
     $("conceptCount").textContent = n + " of " + T.items.length + " learned in this track";
