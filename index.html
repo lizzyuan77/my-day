@@ -246,6 +246,19 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
 .title-card h3 { margin-top:1rem; } .title-card label { display:block; text-align:left; font-weight:600; margin:.8rem 0 .25rem; }
 #castRow { justify-content:center; } .cast { display:grid; gap:.2rem; justify-items:center; padding:.5rem .9rem; }
 .cast svg { width:48px; height:80px; shape-rendering:crispEdges; }
+#friendMoments { margin:.5rem 0; }
+#momentScene { width:100%; background:#e6ebd5; border:3px solid var(--wood-dark); image-rendering:pixelated; display:block; margin:.6rem 0; }
+#momentScene .dance-left { animation: dance-left .65s infinite alternate ease-in-out; }
+#momentScene .dance-right { animation: dance-right .65s infinite alternate ease-in-out; }
+#momentScene .kiss-left { animation: kiss-left .8s ease-in-out both; }
+#momentScene .kiss-right { animation: kiss-right .8s ease-in-out both; }
+#momentScene .moment-heart { animation: moment-heart 1.2s infinite alternate ease-in-out; }
+@keyframes dance-left { from { transform:translateY(0) rotate(-6deg); } to { transform:translateY(-5px) rotate(6deg); } }
+@keyframes dance-right { from { transform:translateY(-5px) rotate(6deg); } to { transform:translateY(0) rotate(-6deg); } }
+@keyframes kiss-left { from { transform:translateX(-5px); } to { transform:translateX(0); } }
+@keyframes kiss-right { from { transform:translateX(5px); } to { transform:translateX(0); } }
+@keyframes moment-heart { from { opacity:.55; } to { opacity:1; } }
+@media(prefers-reduced-motion:reduce) { #momentScene * { animation:none !important; } }
 </style>
 </head>
 <body>
@@ -274,7 +287,8 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
     <div id="talk" role="status" hidden></div>
   </div>
   <div class="row"><button class="btn ghost" id="wardrobeBtn" type="button">👗 Wardrobe</button><span class="sync">Walk with the arrow keys or W A S D and press Enter at a door, or tap where you want to go. Your day starts at home: the desk, bed, wardrobe and door all do something. Outside, three sparkling things are hidden on the map each day.</span></div>
-  <section id="questCard">
+  <div id="friendMoments" class="row" hidden></div>
+<section id="questCard">
     <h2>Today's quests</h2>
     <p class="hint">Real things you do earn stars. Stars raise your level, and new levels unlock hats and pets in the wardrobe.</p>
     <p class="sync" id="visitors" style="margin:0 0 .6rem"></p>
@@ -544,6 +558,14 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
   </form>
 </dialog>
 
+<dialog id="momentDialog" aria-labelledby="momentTitle">
+  <h2 id="momentTitle">A little moment</h2>
+  <svg id="momentScene" viewBox="0 0 144 90" role="img" aria-label="Two pixel characters interacting"></svg>
+  <p id="momentCaption" aria-live="polite"></p>
+  <div class="row" id="momentChoices"></div>
+  <p id="momentDelivery" class="sync" role="status"></p>
+  <form method="dialog"><button class="btn ghost">Done</button></form>
+</dialog>
 <dialog id="pinDialog" aria-labelledby="pinTitle">
   <form id="pinForm">
     <h2 id="pinTitle">Enter PIN</h2>
@@ -1311,7 +1333,9 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
     var row = el("div", "row"), b1 = el("button", "btn", "Talk ⏎"), b2 = el("button", "btn ghost", rec.gifted === TODAY ? "Gift given today" : "Give a gift (G) · " + Math.max(0, giftsLeft()) + " to give");
     b1.type = "button"; b2.type = "button"; b2.disabled = rec.gifted === TODAY || giftsLeft() < 1;
     b1.addEventListener("click", function () { talkTo(f); }); b2.addEventListener("click", function () { giveGift(f); });
-    row.appendChild(b1); row.appendChild(b2); t.appendChild(row);
+    row.appendChild(b1); row.appendChild(b2);
+    if (momentActions[f.id]) row.appendChild(momentButton(f.id));
+    t.appendChild(row);
   }
   var talkKey = "";
   function setTalk(key, build) { var t = $("talk"); if (key === talkKey) return; talkKey = key; t.textContent = ""; t.classList.remove("live"); if (!key) { t.hidden = true; return; } t.hidden = false; build(t); }
@@ -1321,7 +1345,10 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
     if (scene === "village") {
       var f = nearFriend();
       if (f) { var rec = friendRec(f.id); setTalk("f:" + f.id + ":" + (rec.hearts || 0) + ":" + (rec.gifted || "") + ":" + giftsLeft() + ":" + (f.said || ""), function (t) { friendPanel(t, f); }); return; }
-      var wk = nearWalkin(); if (wk) { setTalk("w:" + wk.name + wk.text, function (t) { t.textContent = wk.text; }); return; }
+      var wk = nearWalkin(); if (wk) { setTalk("w:" + wk.name + wk.text, function (t) {
+        t.classList.add("live"); t.appendChild(el("p", "", wk.text));
+        if (mode === "friend" && me && momentActions[me.as] && wk.name === OWNER) t.appendChild(momentButton(me.as));
+      }); return; }
       var dx = hero.x - NPC[0], dy = hero.y - NPC[1];
       if (dx * dx + dy * dy < 64 * 64) { var m2 = npcLine(); setTalk("v:" + m2, function (t) { t.textContent = m2; }); return; }
     }
@@ -1389,11 +1416,23 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
   drawMap();
 
   /* ---------- the character and her wardrobe ---------- */
-  var LOOK_DEFAULT = { hair: "#5b3a1e", skin: "#f6cfa8", top: "#c2452f", bottom: "#2f6f8f", style: "skirt", hat: "none", scarf: true, pet: "cat" };
+  var LOOK_DEFAULT = { hair: "#5b3a1e", skin: "#f6cfa8", top: "#c2452f", bottom: "#2f6f8f", style: "skirt", hat: "none", scarf: true, pet: "cat", expression: "smile" };
   var look = Object.assign({}, LOOK_DEFAULT, data.settings.look || {});
   function heroSVG(L, step, face) {
     var u = 3, s = ""; function P(x, y, w, h, f) { s += R(x * u, y * u, w * u, h * u, f); }
-    P(1, 0, 6, 2, L.hair); var hl = L.short ? 2 : 6; P(0, 1, 1, hl, L.hair); P(7, 1, 1, hl, L.hair); if (face === "up") P(1, 2, 6, 4, L.hair); else { P(1, 2, 6, 4, L.skin); var ex = face === "left" ? 1 : face === "right" ? 3 : 2; P(ex, 4, 1, 1, "#3b2413"); P(ex + 3, 4, 1, 1, "#3b2413"); }
+    P(1, 0, 6, 2, L.hair); var hl = L.short ? 2 : 6; P(0, 1, 1, hl, L.hair); P(7, 1, 1, hl, L.hair); if (face === "up") P(1, 2, 6, 4, L.hair); else { P(1, 2, 6, 4, L.skin); var ex = face === "left" ? 1 : face === "right" ? 3 : 2; var mood = L.expression || "smile", ink = "#3b2413";
+      if (mood === "wink" || mood === "laugh" || mood === "kiss") {
+        P(ex, 4.35, 1, .3, ink); P(ex+3, 4.35, 1, .3, ink);
+        if (mood === "wink") P(ex+3, 4, .8, 1, ink);
+      } else { P(ex, 4, 1, 1, ink); P(ex+3, 4, 1, 1, ink); }
+      if (mood === "smile" || mood === "blush" || mood === "laugh" || mood === "wink") {
+        P(3, 5.4, 2, .3, ink); P(2.7, 5.1, .3, .3, ink); P(5, 5.1, .3, .3, ink);
+        if (mood === "laugh") P(3.5, 5.1, 1, .6, ink);
+      } else if (mood === "surprised") P(3.5, 5, 1, .8, ink);
+      else if (mood === "kiss") P(face === "left" ? 1.1 : face === "right" ? 6 : 3.5, 5.2, .8, .6, "#bf4163");
+      else if (mood === "sad") { P(3, 5.1, 2, .3, ink); P(2.7, 5.4, .3, .3, ink); P(5, 5.4, .3, .3, ink); }
+      else P(3, 5.4, 2, .25, ink);
+      if (["blush","laugh","kiss"].includes(mood)) { P(1.2,5,.9,.5,"#e58c91"); P(5.9,5,.9,.5,"#e58c91"); } }
     P(1, 6, 6, 4, L.top); P(0, 6, 1, 3, L.top); P(7, 6, 1, 3, L.top); P(0, 9, 1, 1, L.skin); P(7, 9, 1, 1, L.skin);
     if (L.scarf) { P(1, 6, 6, 1, "#f2c23e"); P(5, 7, 1, 2, "#f2c23e"); }
     if (L.style === "dress") { P(1, 10, 6, 2, L.top); P(0, 11, 8, 2, L.top); P(2, 13, 1, 1, L.skin); P(5, 13, 1, 1, L.skin); }
@@ -1502,7 +1541,7 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
     ["Top", "top", [["Red", "#c2452f"], ["Green", "#3f8a35"], ["Blue", "#3f6fb0"], ["Yellow", "#f2c23e"], ["Purple", "#7d5ba6"], ["Pink", "#e58fb4"], ["White", "#f6efe0"]]],
     ["Bottom", "bottom", [["Blue", "#2f6f8f"], ["Brown", "#7a5a3c"], ["Black", "#2b2118"], ["Green", "#2f6b45"], ["Red", "#a8323a"], ["Cream", "#e9dcc0"]]]
   ];
-  var CHOICES = [["Style", "style", [["Skirt", "skirt"], ["Dress", "dress"], ["Trousers", "pants"]]],
+  var CHOICES = [["Expression", "expression", [["🙂 Smile","smile"],["😄 Laugh","laugh"],["😊 Blush","blush"],["😉 Wink","wink"],["😮 Surprised","surprised"],["😢 Sad","sad"],["😐 Neutral","neutral"]]], ["Style", "style", [["Skirt", "skirt"], ["Dress", "dress"], ["Trousers", "pants"]]],
     ["Hat", "hat", [["None", "none"], ["Beanie", "beanie"], ["Sun hat", "sun"], ["Bow", "bow"], ["Cat ears", "ears", 2], ["Flower crown", "flowers", 3], ["Crown", "crown", 5]]],
     ["Scarf", "scarf", [["On", true], ["Off", false]]],
     ["Pet", "pet", [["None", "none"], ["Cat", "cat"], ["Dog", "dog", 2], ["Chick", "chick", 4]]]];
@@ -1697,6 +1736,7 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
     if (["skirt", "dress", "pants"].indexOf(l.style) >= 0) o.style = l.style;
     if (["none", "beanie", "sun", "bow", "ears", "flowers", "crown"].indexOf(l.hat) >= 0) o.hat = l.hat;
     if (["none", "cat", "dog", "chick"].indexOf(l.pet) >= 0) o.pet = l.pet;
+    if (["smile","laugh","blush","wink","surprised","sad","neutral"].includes(l.expression)) o.expression = l.expression;
     o.scarf = !!l.scarf; o.short = !!l.short; return o;
   }
   function fmtWhen(ms) {
@@ -1862,8 +1902,71 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
     return s;
   }
 
+  /* Shared character moments: play a scene with the selected friend or with Liz. */
+  const momentActions = {
+    rainy: {label:"💃 Dance", name:"Dance", caption:"Dancing together!", mood:"laugh", note:"danced with you", animation:"dance"},
+    sophia: {label:"🤝 Hold hands", name:"Hold hands", caption:"Holding hands, side by side.", mood:"smile", note:"held your hand", animation:"hold"},
+    fred: {label:"💋 Kiss", name:"Kiss", caption:"A little kiss and a happy blush.", mood:"kiss", note:"blew you a kiss", animation:"kiss"}
+  };
+  function momentButton(id) {
+    const action = momentActions[id], cast = CAST.find(c => c.id === id);
+    const partner = mode === "liz" ? cast.name : OWNER;
+    const button = el("button", "btn ghost", action.label + " with " + partner);
+    button.type = "button"; button.addEventListener("click", () => openMoment(id)); return button;
+  }
+  function renderMomentButtons() {
+    const box = $("friendMoments"); box.textContent = "";
+    const ids = mode === "liz" ? Object.keys(momentActions) : mode === "friend" && me && momentActions[me.as] ? [me.as] : [];
+    box.hidden = !ids.length;
+    ids.forEach(id => box.appendChild(momentButton(id)));
+  }
+  function openMoment(id) {
+    const action = momentActions[id], cast = CAST.find(c => c.id === id);
+    if (!action || !cast || (mode !== "liz" && !(mode === "friend" && me.as === id))) return;
+    const visitorMode = mode === "friend";
+    const friend = friendById(id);
+    const partner = visitorMode ? OWNER : cast.name;
+    const otherLook = visitorMode ? cleanLook(WALKINS.find(w => w.name === OWNER)?.look) : cleanLook(friend?.lookToday || cast.look);
+    const scene = $("momentScene"), choices = $("momentChoices"), status = $("momentDelivery");
+    $("momentTitle").textContent = "A moment with " + partner;
+    status.textContent = "";
+    choices.textContent = "";
+    function paint(active) {
+      const kind = active ? action.animation : "";
+      const x1 = kind === "kiss" ? 47 : kind === "hold" ? 39 : 28;
+      const x2 = kind === "kiss" ? 73 : kind === "hold" ? 69 : 92;
+      const mood = active ? action.mood : look.expression;
+      const left = heroSVG(Object.assign({},look,{expression:mood}), active && kind === "dance" ? 1 : 0, kind === "kiss" ? "right" : "down");
+      const right = heroSVG(Object.assign({},otherLook,{expression:active ? action.mood : "smile"}), 0, kind === "kiss" ? "left" : "down");
+      scene.innerHTML = '<rect width="144" height="90" fill="#e6ebd5"/><rect y="69" width="144" height="21" fill="#bdd49b"/>' +
+        '<ellipse cx="72" cy="70" rx="53" ry="6" fill="#acc18d"/>' +
+        '<g transform="translate('+x1+',24)"><g class="'+kind+'-left">'+left+'</g></g>' +
+        '<g transform="translate('+x2+',24)"><g class="'+kind+'-right">'+right+'</g></g>' +
+        (kind === "hold" ? '<path d="M61 53 L70 53" stroke="#ad765a" stroke-width="3" stroke-linecap="round"/>' : '') +
+        (active ? '<text class="moment-heart" x="72" y="15" text-anchor="middle" font-size="13" fill="#c2452f">'+(kind === "dance" ? "♪ ♫" : "♥")+'</text>' : '');
+      scene.setAttribute("aria-label", active ? action.caption : "Two friends standing together");
+    }
+    paint(false);
+    $("momentCaption").textContent = "Choose an interaction with " + partner + ".";
+    const go = el("button","btn",action.label); go.type="button";
+    const again = el("button","btn ghost","Reset pose"); again.type="button";
+    again.addEventListener("click",()=>{paint(false); $("momentCaption").textContent="Choose an interaction with "+partner+".";});
+    go.addEventListener("click", async () => {
+      paint(true); $("momentCaption").textContent = action.caption;
+      if (!visitorMode) { status.textContent = "A moment with " + partner + " in your village."; return; }
+      go.disabled = true;
+      status.textContent = "Sending your moment to Liz…";
+      const ok = await saveMyDoc("letter", "A little village moment: I " + action.note + " " + action.label.split(" ")[0]);
+      status.textContent = ok ? "Liz will see your moment in her Post Office." : "This moment could not be delivered. Try again shortly.";
+      go.disabled = false;
+    });
+    choices.append(go,again);
+    $("momentDialog").showModal();
+  }
+
   /* the gate */
   function showTitle() {
+    $("friendMoments").hidden = true;
     $("ownerLogin").reset(); $("ownerLogin").hidden = true; VISITS = []; $("lettersBox").textContent = ""; $("gardenHelp").textContent = ""; $("doorGifts").textContent = "";
     mode = null; unlocked = false; me = null; FRIENDS = []; FRIEND_LIFE = {}; WALKINS = []; keys = {}; target = null;
     $("titleScreen").hidden = false; $("tFriendPane").hidden = true; $("tGuestPane").hidden = true; $("titleMsg").textContent = "";
@@ -1877,6 +1980,7 @@ nav { flex-wrap:nowrap; } .brand { margin-right:.3rem; white-space:nowrap; }
     tickClock();
   }
   function intoVillage(msg) {
+    renderMomentButtons();
     $("titleScreen").hidden = true; applyLock(); lastTotal = totalStars(); lastLevel = level();
     if (location.hash && location.hash !== "#map") location.hash = "#map"; route(); toast(msg);
   }
